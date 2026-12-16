@@ -28,3 +28,4 @@ jobs:
       - run: cargo build --locked --example parity_probe
       - run: npm ci --ignore-scripts --prefix tests/nestjsx-parity
       - run: node tests/nestjsx-parity/compare.cjs target/debug/examples/parity_probe
+      - run: cargo package --locked
