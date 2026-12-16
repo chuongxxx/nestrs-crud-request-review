@@ -9,6 +9,7 @@ use crate::types::{
     ComparisonOperator, ParamOptionType, QueryFields, QueryFilter, QueryJoin, QuerySort,
     QuerySortOperator, QueryValue, SCondition, SConditionAND, SFields,
 };
+use chrono::{DateTime, NaiveDate, NaiveDateTime, SecondsFormat, Utc};
 use indexmap::IndexMap;
 use serde_json::{Map, Number, Value};
 use std::str::FromStr;
@@ -247,10 +248,12 @@ impl RequestQueryParser {
 
     fn parseValue(&self, val: &str) -> QueryValue {
         match serde_json::from_str::<Value>(val) {
-            Ok(Value::Object(_)) => Value::String(val.to_owned()),
-            Ok(Value::Number(number)) if number.to_string() != val => Value::String(val.to_owned()),
+            Ok(Value::Object(_) | Value::Array(_)) => Value::String(val.to_owned()),
+            Ok(Value::Number(number)) if !is_canonical_js_number(&number, val) => {
+                Value::String(val.to_owned())
+            }
             Ok(value) => value,
-            Err(_) => Value::String(val.to_owned()),
+            Err(_) => Value::String(normalize_iso_date(val).unwrap_or_else(|| val.to_owned())),
         }
     }
 
@@ -389,6 +392,65 @@ impl RequestQueryParser {
             value: Some(value),
         }))
     }
+}
+
+// NestJSX preserves input text if JavaScript's non-grouped number rendering
+// differs from it. Never convert a value outside the safe-integer interval
+// to a JSON number that a JavaScript client may round.
+fn is_canonical_js_number(number: &Number, input: &str) -> bool {
+    const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
+    let Some(number) = number.as_f64() else {
+        return false;
+    };
+    if number.abs() > MAX_SAFE_INTEGER {
+        return false;
+    }
+    let rendered = format!("{number:.3}");
+    rendered.trim_end_matches('0').trim_end_matches('.') == input
+}
+
+fn normalize_iso_date(input: &str) -> Option<String> {
+    let bytes = input.as_bytes();
+    if bytes.len() < 10
+        || !bytes[..4].iter().all(u8::is_ascii_digit)
+        || bytes[4] != b'-'
+        || bytes[7] != b'-'
+        || !bytes[5..7]
+            .iter()
+            .chain(&bytes[8..10])
+            .all(u8::is_ascii_digit)
+    {
+        return None;
+    }
+    let utc = if bytes.len() == 10 {
+        NaiveDate::parse_from_str(input, "%Y-%m-%d")
+            .ok()?
+            .and_hms_opt(0, 0, 0)?
+            .and_utc()
+    } else {
+        if bytes.len() < 19 || bytes[10] != b'T' {
+            return None;
+        }
+        if let Ok(datetime) = DateTime::parse_from_rfc3339(input) {
+            datetime.with_timezone(&Utc)
+        } else if bytes.len() > 23
+            && matches!(bytes[bytes.len() - 5], b'+' | b'-')
+            && bytes[bytes.len() - 4..].iter().all(u8::is_ascii_digit)
+        {
+            let split = bytes.len() - 2;
+            let with_colon = format!("{}:{}", &input[..split], &input[split..]);
+            DateTime::parse_from_rfc3339(&with_colon)
+                .ok()?
+                .with_timezone(&Utc)
+        } else {
+            // Interpret timezone-free dates deterministically, never via the
+            // server's local timezone. Explicit offsets are preserved as instants.
+            NaiveDateTime::parse_from_str(input, "%Y-%m-%dT%H:%M:%S%.f")
+                .ok()?
+                .and_utc()
+        }
+    };
+    Some(utc.to_rfc3339_opts(SecondsFormat::Millis, true))
 }
 
 fn bracketed_param_matches(configured: &crate::interfaces::ParamName, value: &str) -> bool {
