@@ -1,0 +1,5 @@
+{
+  "dependencies": {
+    "@nestjsx/crud-request": "5.0.0-alpha.3"
+  }
+}

@@ -27,11 +27,11 @@ autoexamples = false
 autotests = false
 autobenches = false
 description = "Rust port of the NestJS CRUD request builder and parser utilities."
-homepage = "https://github.com/nestrust/nest"
-documentation = "https://github.com/nestrust/nest/tree/main/crud-request"
+homepage = "https://github.com/nestrust/nestrs-crud-request"
+documentation = "https://docs.rs/nestrs-crud-request"
 readme = "README.md"
 license = "MIT"
-repository = "https://github.com/nestrust/nest"
+repository = "https://github.com/nestrust/nestrs-crud-request"
 
 [lib]
 name = "crud_request"
@@ -40,6 +40,11 @@ path = "src/lib.rs"
 [[test]]
 name = "crud_request_parity"
 path = "tests/crud_request_parity.rs"
+
+[dependencies.chrono]
+version = "0.4"
+default-features = false
+features = ["std"]
 
 [dependencies.indexmap]
 version = "2"
@@ -55,3 +60,7 @@ features = ["preserve_order"]
 
 [dependencies.thiserror]
 version = "2"
+
+[[example]]
+name = "parity_probe"
+path = "examples/parity_probe.rs"

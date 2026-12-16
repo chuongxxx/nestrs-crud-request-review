@@ -101,3 +101,102 @@ fn reused_parser_clears_filters_and_preserves_single_item_lists() {
     assert!(parser.search.is_none());
     assert!(parser.filter.is_empty());
 }
+
+#[test]
+fn normalizes_iso_dates_to_utc_with_milliseconds() {
+    let mut parser = RequestQueryParser::create();
+    parser
+        .parseQuery(
+            [(
+                "filter".into(),
+                vec![
+                    "createdAt||$gte||2026-01-02T01:00:00+01:00",
+                    "updatedAt||$lte||2026-06-04T05:30:00.125+0530",
+                    "date||$eq||2026-01-02",
+                    "invalid||$eq||2026-02-30",
+                ]
+                .into(),
+            )]
+            .into_iter()
+            .collect(),
+        )
+        .unwrap();
+    let values: Vec<_> = parser
+        .filter
+        .iter()
+        .map(|filter| filter.value.clone().unwrap())
+        .collect();
+    assert_eq!(
+        values,
+        vec![
+            json!("2026-01-02T00:00:00.000Z"),
+            json!("2026-06-04T00:00:00.125Z"),
+            json!("2026-01-02T00:00:00.000Z"),
+            json!("2026-02-30"),
+        ]
+    );
+}
+
+#[test]
+fn preserves_large_and_noncanonical_numeric_text() {
+    let mut parser = RequestQueryParser::create();
+    parser
+        .parseQuery(
+            [(
+                "filter".into(),
+                vec![
+                    "id||$eq||9007199254740993",
+                    "id||$in||7,9007199254740993",
+                    "negative||$eq||-9007199254740993",
+                    "fixed||$eq||1.50",
+                    "decimal||$eq||1.125",
+                    "precise||$eq||1.1234",
+                    "literal||$eq||[1,2]",
+                ]
+                .into(),
+            )]
+            .into_iter()
+            .collect(),
+        )
+        .unwrap();
+    let values: Vec<_> = parser
+        .filter
+        .iter()
+        .map(|filter| filter.value.clone().unwrap())
+        .collect();
+    assert_eq!(
+        values,
+        vec![
+            json!("9007199254740993"),
+            json!([7, "9007199254740993"]),
+            json!("-9007199254740993"),
+            json!("1.50"),
+            json!(1.125),
+            json!("1.1234"),
+            json!("[1,2]"),
+        ]
+    );
+}
+
+#[test]
+fn rejects_array_search_and_retains_safe_reuse_behavior() {
+    let mut parser = RequestQueryParser::create();
+    assert!(
+        parser
+            .parseQuery([("s".into(), "[1,2]".into())].into_iter().collect())
+            .is_err()
+    );
+    parser
+        .parseQuery(
+            [
+                ("page".into(), "3".into()),
+                ("filter".into(), "age||$gte||21".into()),
+            ]
+            .into_iter()
+            .collect(),
+        )
+        .unwrap();
+    parser.parseQuery(Default::default()).unwrap();
+    assert!(parser.filter.is_empty());
+    assert_eq!(parser.page, None);
+}
