@@ -33,3 +33,11 @@ cargo build --locked --example parity_probe
 npm ci --ignore-scripts --prefix tests/nestjsx-parity
 TZ=UTC node tests/nestjsx-parity/compare.cjs target/debug/examples/parity_probe
 ~~~
+
+## Maintainer releases
+
+The release workflow runs the same checks as pull requests. On the upstream
+`main` branch it skips versions already present in the crates.io index, including
+yanked versions. For a new version it also verifies `cargo publish --locked
+--dry-run`. Configure crates.io Trusted Publishing for this repository,
+`release.yml`, and the GitHub environment `crates-io`. No long-lived token is required.
