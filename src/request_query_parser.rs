@@ -173,6 +173,8 @@ impl RequestQueryParser {
         params: QueryMap,
         options: ParamsOptions,
     ) -> Result<&mut Self, RequestQueryException> {
+        // Do not retain filters from a preceding parse on failure.
+        self.paramsFilter.clear();
         self._params = params;
         self._paramsOptions = options;
         let names: Vec<String> = self._params.keys().cloned().collect();
@@ -365,8 +367,12 @@ impl RequestQueryParser {
             return Ok(None);
         }
 
-        let Some(raw_value) = self._params.get(name).and_then(QueryParamValue::first) else {
-            return Ok(None);
+        // Path parameters are scalar; never silently drop a parent scope.
+        let raw_value = match self._params.get(name) {
+            Some(QueryParamValue::String(value)) if !value.is_empty() => value.clone(),
+            _ => return Err(RequestQueryException::new(format!(
+                "Invalid param {name}. Non-empty scalar expected"
+            ))),
         };
 
         let mut value = Value::String(raw_value.clone());

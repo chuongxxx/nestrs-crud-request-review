@@ -200,3 +200,45 @@ fn rejects_array_search_and_retains_safe_reuse_behavior() {
     assert!(parser.filter.is_empty());
     assert_eq!(parser.page, None);
 }
+
+#[test]
+fn nested_route_params_reject_ambiguous_parent_and_clear_stale_filters() {
+    let mut parser = RequestQueryParser::create();
+    let options: ParamsOptions = [
+        ("companyId".into(), ParamOption {
+            field: Some("company_id".into()),
+            type_: Some(ParamOptionType::Uuid),
+            primary: Some(false),
+            disabled: Some(false),
+        }),
+        ("id".into(), ParamOption {
+            field: Some("id".into()),
+            type_: Some(ParamOptionType::Number),
+            primary: Some(true),
+            disabled: Some(false),
+        }),
+    ].into_iter().collect();
+    let company = "550e8400-e29b-41d4-a716-446655440000";
+    let params: QueryMap = [
+        ("companyId".into(), QueryParamValue::from(company)),
+        ("id".into(), QueryParamValue::from("42")),
+    ].into_iter().collect();
+    parser.parseParams(params, options.clone()).unwrap();
+    assert_eq!(parser.paramsFilter.len(), 2);
+    assert_eq!(parser.paramsFilter[0].field, "company_id");
+    assert_eq!(parser.paramsFilter[0].value, Some(serde_json::json!(company)));
+    assert_eq!(parser.paramsFilter[1].value, Some(serde_json::json!(42)));
+    for invalid in [
+        QueryParamValue::Array(vec![company.into(), company.into()]),
+        QueryParamValue::Array(vec![]),
+        QueryParamValue::from(""),
+        QueryParamValue::from("invalid-uuid"),
+    ] {
+        let params: QueryMap = [("companyId".into(), invalid)].into_iter().collect();
+        assert!(parser.parseParams(params, options.clone()).is_err());
+        assert!(parser.paramsFilter.is_empty());
+    }
+    let params: QueryMap = [("companyId".into(), QueryParamValue::from(company))].into_iter().collect();
+    parser.parseParams(params, options).unwrap();
+    assert_eq!(parser.paramsFilter.len(), 1);
+}
