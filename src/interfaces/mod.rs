@@ -9,3 +9,6 @@ pub use parsed_request_interface::ParsedRequestParams;
 pub use request_query_builder_options_interface::{
     ParamName, ParamNamesMap, RequestQueryBuilderOptions,
 };
+
+mod query_values;
+pub use query_values::{Pagination, equality_filters};
